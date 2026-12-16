@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+title: "3D Cybernetic Simulation & Omni-Lens Telemetry — Cubicle Matrix"
+abstract: >-
+  Browser-only Three.js 3D cybernetic simulation (Calculus III cubicle matrix,
+  articulated avatar, bot head compartment, detached omni-lens orb, three
+  camera modes) with a Live-on-Air Alignment panel. Simulation telemetry is
+  labelled SIMULATED; only browser-granted geolocation, device orientation,
+  and Network Information values are labelled LIVE (browser-reported, in-tab
+  only, never transmitted or stored); unavailable values are labelled
+  UNAVAILABLE. external_actions_enabled=false; no account server.
+authors:
+  - family-names: "Rivera"
+    given-names: "Erik Ivan"
+    alias: "D3M13N 𖤐 CAPSULECRAFT (DBA)"
+    email: "EIRivera@student.fullsail.edu"
+    affiliation: "Full Sail University (student email as supplied by the author)"
+version: "1.0.0"
+date-released: "2026-12-16"
+url: "https://supranode00.github.io/D3M13N-CAPSULECRAFT-OMNI-LENS-CUBICLE-MATRIX/"
+repository-code: "https://github.com/SUPRANODE00/D3M13N-CAPSULECRAFT-OMNI-LENS-CUBICLE-MATRIX"
+keywords:
+  - three.js
+  - simulation
+  - telemetry
+  - geolocation
+  - calculus-iii
+  - game-development

@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Cybernetic Simulation &amp; Omni-Lens Telemetry — D3M13N 𖤐 CAPSULECRAFT</title>
+<meta name="description" content="Browser-only 3D cybernetic simulation and omni-lens telemetry with honest SIMULATED / LIVE (browser-reported) / UNAVAILABLE data-state labelling. No account server; no data leaves the tab.">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@500;700;900&display=swap');
+:root{--bg-dark:#000;--neon-pink:#ff007f;--neon-purple:#9d00ff;--neon-cyan:#00f3ff}
+body,html{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:var(--bg-dark);font-family:'JetBrains Mono',monospace;color:#fff;user-select:none}
+.font-orbitron{font-family:'Orbitron',sans-serif}
+.hud-panel{background:rgba(5,5,12,.82);backdrop-filter:blur(8px);border:1px solid rgba(0,243,255,.35);box-shadow:0 0 15px rgba(0,243,255,.12),inset 0 0 12px rgba(157,0,255,.1)}
+.hud-panel-pink{border-color:rgba(255,0,127,.45);box-shadow:0 0 15px rgba(255,0,127,.15)}
+.btn-cyber{transition:all .2s;border:1px solid rgba(0,243,255,.4);background:rgba(0,243,255,.08);color:#fff;cursor:pointer}
+.btn-cyber:hover{background:rgba(0,243,255,.22);box-shadow:0 0 12px rgba(0,243,255,.5)}
+.btn-cyber.active{background:linear-gradient(135deg,rgba(0,243,255,.3),rgba(157,0,255,.35));border-color:#00f3ff;box-shadow:0 0 16px rgba(0,243,255,.6)}
+.btn-pink{border-color:rgba(255,0,127,.5);background:rgba(255,0,127,.12)}
+.visor-overlay{pointer-events:none;background:radial-gradient(circle at center,transparent 58%,rgba(0,12,24,.72) 100%);box-shadow:inset 0 0 60px rgba(0,243,255,.18)}
+.scanlines{pointer-events:none;background:linear-gradient(to bottom,rgba(255,255,255,0),rgba(255,255,255,0) 50%,rgba(0,243,255,.03) 50%,rgba(0,243,255,.03));background-size:100% 4px}
+canvas{display:block;width:100%;height:100%}
+.field{background:rgba(0,0,0,.7);border:1px solid rgba(0,243,255,.3);border-radius:.5rem;padding:.3rem .5rem;width:100%;color:#cffafe;font-size:11px}
+.field::placeholder{color:#64748b}
+.state-sim{color:#f0abfc}.state-live{color:#6ee7b7}.state-unavail{color:#fca5a5}
+.scroll-thin{overflow-y:auto;scrollbar-width:thin}
+</style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-black">
+<div id="canvas-container" class="absolute inset-0 w-full h-full z-0"></div>
+<div id="visor-hud" class="visor-overlay absolute inset-0 z-10 transition-opacity duration-300 opacity-0 flex items-center justify-center">
+  <div class="relative w-48 h-48 flex items-center justify-center">
+    <div class="absolute inset-0 border border-cyan-400/30 rounded-full animate-pulse"></div>
+    <div class="absolute w-32 h-32 border-t border-b border-pink-500/50 rounded-full"></div>
+    <div class="w-1.5 h-1.5 bg-cyan-400 rounded-full"></div>
+    <div class="absolute top-2 text-[9px] text-cyan-300 tracking-widest">VISOR // SYNC (SIMULATED)</div>
+    <div class="absolute bottom-2 text-[9px] text-pink-400 tracking-widest">STEM_LOCK: ON (SIMULATED)</div>
+  </div>
+</div>
+<div class="scanlines absolute inset-0 z-10"></div>
+
+<header class="absolute top-0 left-0 right-0 z-20 p-3 md:p-4 flex flex-col md:flex-row items-center justify-between gap-3 pointer-events-none">
+  <div class="hud-panel rounded-xl px-4 py-2.5 pointer-events-auto flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+      <div>
+        <h1 class="font-orbitron text-xs md:text-sm font-bold tracking-wider text-cyan-300">CALCULUS III // CUBICLE MATRIX</h1>
+        <p id="coord-readout" class="text-[10px] text-purple-300">AVATAR POS (SIMULATED): (0.00, 0.00, 0.00) | HEAD_CORE: ACTIVE</p>
+        <p class="text-[10px] text-gray-400">UTC <span id="utc-clock" class="text-cyan-200">—</span> · <span class="state-live">LIVE (browser clock)</span></p>
+      </div>
+    </div>
+    <span class="text-[10px] px-2 py-0.5 rounded bg-fuchsia-500/20 border border-fuchsia-500/50 text-fuchsia-200 font-bold">SIMULATED TELEMETRY</span>
+  </div>
+  <div class="hud-panel rounded-xl p-1.5 pointer-events-auto flex items-center gap-1.5 w-full md:w-auto justify-center">
+    <button id="btn-mode-1" onclick="setCameraMode(1)" class="btn-cyber rounded-lg px-3 py-2 text-xs font-bold flex-1 md:flex-initial">[1] POV VISOR</button>
+    <button id="btn-mode-2" onclick="setCameraMode(2)" class="btn-cyber active rounded-lg px-3 py-2 text-xs font-bold flex-1 md:flex-initial">[2] FOLLOW CAM</button>
+    <button id="btn-mode-3" onclick="setCameraMode(3)" class="btn-cyber rounded-lg px-3 py-2 text-xs font-bold flex-1 md:flex-initial">[3] OMNI-LENS ORB</button>
+    <button id="btn-align-toggle" class="btn-cyber btn-pink rounded-lg px-3 py-2 text-xs font-bold flex-1 md:flex-initial" aria-expanded="true">ON-AIR ALIGN</button>
+  </div>
+</header>
+
+<aside class="hidden sm:flex flex-col gap-3 absolute left-4 top-28 z-20 w-72 pointer-events-none">
+  <div class="hud-panel rounded-xl p-3 pointer-events-auto">
+    <div class="flex items-center justify-between mb-1.5">
+      <span class="text-[11px] font-orbitron font-bold text-cyan-300">SENSORY STEM WAVEFORM</span>
+      <span class="text-[10px]"><span id="signal-hz" class="text-pink-400">64.2 Hz</span> <span class="state-sim">SIMULATED</span></span>
+    </div>
+    <div class="w-full h-20 bg-black/80 rounded-lg border border-purple-500/30 overflow-hidden"><canvas id="oscilloscope" class="w-full h-full"></canvas></div>
+    <div class="mt-2 grid grid-cols-2 gap-2 text-[10px]">
+      <div class="bg-cyan-950/30 border border-cyan-500/20 rounded-lg p-1.5"><div class="text-gray-400">CW CORE FLOW (SIM)</div><div id="cw-rpm" class="text-cyan-300 font-bold">+142.8 rad/s</div></div>
+      <div class="bg-purple-950/30 border border-purple-500/20 rounded-lg p-1.5"><div class="text-gray-400">CCW REFLECT (SIM)</div><div id="ccw-rpm" class="text-purple-300 font-bold">-142.8 rad/s</div></div>
+    </div>
+  </div>
+  <div class="hud-panel hud-panel-pink rounded-xl p-3 pointer-events-auto">
+    <div class="flex items-center justify-between mb-1">
+      <span class="text-[11px] font-orbitron font-bold text-pink-400">COMPARTMENT RESERVATION</span>
+      <span class="text-xs font-bold text-cyan-300"><span id="sync-pct">78.4%</span> <span class="state-sim text-[9px]">SIM</span></span>
+    </div>
+    <div class="w-full h-2 bg-gray-900 rounded-full overflow-hidden border border-pink-500/30 mb-2.5">
+      <div id="sync-bar" class="h-full bg-gradient-to-r from-cyan-400 via-purple-500 to-pink-500 transition-all duration-300" style="width:78.4%"></div>
+    </div>
+    <div class="space-y-1 text-[10px] text-gray-300">
+      <div class="flex justify-between"><span>Active Cranial AI Nodes (SIM):</span><span class="text-cyan-300 font-bold">6 / 6 ONLINE</span></div>
+      <div class="flex justify-between"><span>Harvested Data Packets (SIM):</span><span id="packet-count" class="text-pink-400 font-bold">14 PKTS</span></div>
+      <div class="flex justify-between"><span>Active Orb Spectrum (SIM):</span><span id="orb-spectrum" class="text-cyan-300 font-bold">CYAN // IDLE</span></div>
+    </div>
+  </div>
+</aside>
+
+<aside id="align-panel" class="flex flex-col gap-3 absolute right-3 md:right-4 top-32 md:top-28 z-20 w-[min(92vw,320px)] max-h-[62vh] pointer-events-none">
+  <div class="hud-panel rounded-xl p-3 pointer-events-auto text-[11px] space-y-2 scroll-thin">
+    <div class="font-orbitron font-bold text-emerald-300 border-b border-emerald-500/30 pb-1">LIVE-ON-AIR ALIGNMENT</div>
+    <p class="text-[10px] text-gray-300 leading-relaxed">Honest states: simulation = <span class="state-sim font-bold">SIMULATED</span>; only browser-granted geolocation / orientation / Network Information values = <span class="state-live font-bold">LIVE (browser-reported, in-tab only)</span>; otherwise <span class="state-unavail font-bold">UNAVAILABLE</span>. Nothing is transmitted or stored. <span class="text-gray-400">external_actions_enabled=false · no account server</span></p>
+    <div class="text-[10px] space-y-1">
+      <div>Zenith axis: <b class="text-cyan-200">+Z = 1.778 m</b> (reference label)</div>
+      <div>Ring: <b class="text-cyan-200">R01L 4179 / SELF-4179</b> (label only — no Bluetooth connection claimed)</div>
+      <div>Compass: <span id="compass-readout" class="state-unavail font-bold">UNAVAILABLE</span></div>
+      <div>Network: <span id="network-readout" class="state-unavail font-bold">UNAVAILABLE</span></div>
+    </div>
+    <div class="flex gap-2">
+      <button id="btn-geo" class="btn-cyber rounded-lg px-2 py-1.5 text-[10px] font-bold flex-1">GRANT GEOLOCATION</button>
+      <button id="btn-compass" class="btn-cyber rounded-lg px-2 py-1.5 text-[10px] font-bold flex-1">ENABLE COMPASS</button>
+    </div>
+    <label class="flex items-center gap-2 text-[10px] text-gray-300"><input type="checkbox" id="coarse-toggle" checked> Coarse display (2 decimals, default — screenshot-safe). Uncheck for exact in-tab display.</label>
+    <div id="geo-readout" class="bg-black/60 rounded-lg p-2 border border-emerald-500/20 text-[10px] text-gray-300">Position: <span class="state-unavail font-bold">UNAVAILABLE</span> — not requested yet. Values appear here only after you grant permission, and stay in this tab.</div>
+    <div class="font-orbitron text-[10px] font-bold text-purple-300 pt-1">CELL SITE — MANUAL (operator-supplied, blank by default)</div>
+    <div class="grid grid-cols-2 gap-1.5">
+      <input class="field" id="cell-carrier" placeholder="Carrier" aria-label="Carrier">
+      <input class="field" id="cell-site" placeholder="Cell / site label or ID" aria-label="Cell or site label or ID">
+      <input class="field" id="cell-signal" placeholder="Signal dBm" inputmode="decimal" aria-label="Signal dBm">
+      <input class="field" id="cell-sector" placeholder="Sector" aria-label="Sector">
+      <input class="field col-span-2" id="cell-bearing" placeholder="Bearing to site (deg, manual)" inputmode="decimal" aria-label="Bearing to site in degrees, manual">
+    </div>
+    <p class="text-[9px] text-gray-500">Cell values are never guessed or auto-filled; browsers do not expose serving-cell data to web pages.</p>
+    <div class="font-orbitron text-[10px] font-bold text-purple-300 pt-1">MANUAL TARGET (optional, blank by default)</div>
+    <div class="grid grid-cols-2 gap-1.5">
+      <input class="field" id="target-lat" placeholder="Target latitude" inputmode="decimal" aria-label="Target latitude">
+      <input class="field" id="target-lon" placeholder="Target longitude" inputmode="decimal" aria-label="Target longitude">
+    </div>
+    <div id="target-readout" class="text-[10px] text-gray-300">Distance / initial bearing: <span class="state-unavail font-bold">UNAVAILABLE</span> until position is granted and a target is entered.</div>
+    <div class="border-t border-purple-500/30 pt-2">
+      <div class="font-orbitron font-bold text-purple-300 text-[10px]">NAVIGATION &amp; ORB CONTROLS</div>
+      <p id="mode-description" class="text-gray-300 text-[10px] leading-relaxed mt-1"><strong class="text-cyan-300">Follow View:</strong> Trailing behind Avatar patrol. Drag mouse to orbit camera around Avatar.</p>
+      <div class="bg-black/60 rounded-lg p-2 border border-cyan-500/20 text-[10px] space-y-1 text-gray-300 mt-1">
+        <div><span class="text-cyan-400 font-bold">Keys [1][2][3]:</span> Switch View Modes</div>
+        <div><span class="text-purple-400 font-bold">WASD / Arrows:</span> Fly Omni-Lens Orb (Q/E down/up)</div>
+        <div><span class="text-pink-400 font-bold">Click Node/Floor:</span> Orb Auto-Travel (Mode 3)</div>
+        <div><span class="text-cyan-400 font-bold">Mouse Drag:</span> Orbit / Look Around</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<footer class="absolute bottom-0 left-0 right-0 z-20 p-3 md:p-4 flex flex-col items-center gap-2 pointer-events-none">
+  <div id="toast-box" class="hud-panel rounded-full px-4 py-1.5 text-xs text-cyan-300 font-bold opacity-0 transition-opacity duration-300">TELEMETRY PULSE REGISTERED (SIMULATED)</div>
+  <div class="hud-panel rounded-2xl p-2 pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+    <button onclick="triggerTelemetryPulse()" class="btn-cyber btn-pink rounded-xl px-3.5 py-2 text-xs font-bold text-pink-200">⚡ PULSE TELEMETRY STREAM (SIM)</button>
+    <button onclick="harvestNearestNode()" class="btn-cyber rounded-xl px-3.5 py-2 text-xs font-bold text-cyan-200">📡 HARVEST NODE DATA (SIM)</button>
+    <button onclick="recallOrbToAvatar()" class="btn-cyber rounded-xl px-3.5 py-2 text-xs font-bold text-purple-200">🔄 RECALL ORB TO HEAD</button>
+  </div>
+  <div class="text-[10px] tracking-[0.25em] text-gray-500 font-orbitron text-center">D3M13N 𖤐 CAPSULECRAFT · ERIK IVAN RIVERA · SIMULATION — NOT A LIVE SENSOR FEED</div>
+</footer>
+<script>
+'use strict';
+/* D3M13N 𖤐 CAPSULECRAFT — Omni-Lens Cubicle Matrix
+   Honest data states: SIMULATED (all 3D telemetry) / LIVE browser-reported
+   in-tab only (granted geolocation, orientation, Network Information) /
+   UNAVAILABLE. external_actions_enabled=false. No data leaves this tab. */
+const EXTERNAL_ACTIONS_ENABLED = false;
+const COLORS = { bg:0x000000, cyan:0x00f3ff, purple:0x9d00ff, pink:0xff007f };
+let cameraMode = 2, syncPercentage = 78.4, harvestedPackets = 14, pulseIntensity = 0;
+const keys = {}; let isDragging = false, prevMouse = {x:0,y:0}, orbitYaw = 0, orbitPitch = 0.35;
+
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(COLORS.bg);
+scene.fog = new THREE.FogExp2(0x030108, 0.018);
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 250);
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio||1, 2));
+container.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0x221144, 1.4));
+const cyanLight = new THREE.PointLight(COLORS.cyan, 2.2, 45); cyanLight.position.set(12,14,12); scene.add(cyanLight);
+const pinkLight = new THREE.PointLight(COLORS.pink, 2.0, 45); pinkLight.position.set(-14,12,-14); scene.add(pinkLight);
+
+/* Calculus III grid + axes (X cyan, Y pink, Z purple; +Z is the zenith-axis reference in the alignment panel) */
+scene.add(new THREE.GridHelper(80, 40, COLORS.cyan, 0x1e0b36));
+function axisLine(end, color){
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0.05,0), end]);
+  return new THREE.Line(g, new THREE.LineBasicMaterial({color, transparent:true, opacity:0.7}));
+}
+scene.add(axisLine(new THREE.Vector3(18,0.05,0), COLORS.cyan));
+scene.add(axisLine(new THREE.Vector3(0,18,0), COLORS.pink));
+scene.add(axisLine(new THREE.Vector3(0,0.05,18), COLORS.purple));
+
+const dataNodes = [];
+const cubiclePositions = [
+  {x:-12,z:-12,label:'NODE_ALPHA // SENSORY',color:COLORS.cyan},
+  {x:14,z:-10,label:'NODE_BETA // MOTOR',color:COLORS.pink},
+  {x:-14,z:12,label:'NODE_GAMMA // MEMORY',color:COLORS.purple},
+  {x:12,z:14,label:'NODE_DELTA // SPATIAL',color:COLORS.cyan}
+];
+const glassMat = new THREE.MeshPhysicalMaterial({color:0x0a192f,transparent:true,opacity:0.22,roughness:0.1,metalness:0.1,side:THREE.DoubleSide});
+cubiclePositions.forEach((cfg, idx) => {
+  const group = new THREE.Group(); group.position.set(cfg.x,0,cfg.z);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(6,4.2,0.08), glassMat);
+  backWall.position.set(0,2.1,-3); group.add(backWall);
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08,4.2,6), glassMat);
+  leftWall.position.set(-3,2.1,0); group.add(leftWall);
+  const wire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(6,4.2,6)),
+    new THREE.LineBasicMaterial({color:cfg.color,transparent:true,opacity:0.45}));
+  wire.position.set(0,2.1,0); group.add(wire);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.45,3.2,16),
+    new THREE.MeshStandardMaterial({color:0x080814,emissive:cfg.color,emissiveIntensity:0.45}));
+  pillar.position.set(0,1.6,0); group.add(pillar);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.55,0),
+    new THREE.MeshBasicMaterial({color:cfg.color,wireframe:true}));
+  core.position.set(0,3.6,0); group.add(core);
+  scene.add(group);
+  dataNodes.push({id:idx, position:new THREE.Vector3(cfg.x,3.6,cfg.z),
+    basePos:new THREE.Vector3(cfg.x,0,cfg.z), color:cfg.color, label:cfg.label, coreMesh:core});
+});
+
+/* Articulated avatar + bot head compartment */
+const avatarGroup = new THREE.Group(); scene.add(avatarGroup);
+const armorMat = new THREE.MeshStandardMaterial({color:0x101426,metalness:0.75,roughness:0.25,emissive:0x081229,emissiveIntensity:0.5});
+const jointMat = new THREE.MeshBasicMaterial({color:COLORS.cyan,wireframe:true});
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.32,1.25,12), armorMat);
+torso.position.y = 1.65; avatarGroup.add(torso);
+const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.18,1),
+  new THREE.MeshBasicMaterial({color:COLORS.pink,wireframe:true}));
+chestCore.position.set(0,1.85,0.32); avatarGroup.add(chestCore);
+function createLimb(x,y,h){
+  const pivot = new THREE.Group(); pivot.position.set(x,y,0);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.09,h,8), armorMat);
+  mesh.position.y = -h/2;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12,0.015,8,16), jointMat);
+  ring.rotation.x = Math.PI/2; ring.position.y = -h*0.5;
+  pivot.add(mesh, ring); avatarGroup.add(pivot); return pivot;
+}
+const leftArm = createLimb(-0.56,2.18,0.95), rightArm = createLimb(0.56,2.18,0.95);
+const leftLeg = createLimb(-0.22,1.02,1.02), rightLeg = createLimb(0.22,1.02,1.02);
+const headGroup = new THREE.Group(); headGroup.position.set(0,2.58,0); avatarGroup.add(headGroup);
+headGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.32,24,24),
+  new THREE.MeshPhysicalMaterial({color:COLORS.cyan,transparent:true,opacity:0.24,roughness:0.1})));
+headGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.33,14,14),
+  new THREE.MeshBasicMaterial({color:COLORS.cyan,wireframe:true,transparent:true,opacity:0.35})));
+const visorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.44,0.1,0.2),
+  new THREE.MeshBasicMaterial({color:COLORS.pink}));
+visorMesh.position.set(0,0.02,0.24); headGroup.add(visorMesh);
+const cwRing = new THREE.Mesh(new THREE.TorusGeometry(0.2,0.018,8,24), new THREE.MeshBasicMaterial({color:COLORS.cyan}));
+const ccwRing = new THREE.Mesh(new THREE.TorusGeometry(0.15,0.018,8,24), new THREE.MeshBasicMaterial({color:COLORS.pink}));
+ccwRing.rotation.x = Math.PI/3;
+const innerBrainNode = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08,0), new THREE.MeshBasicMaterial({color:COLORS.purple}));
+headGroup.add(cwRing, ccwRing, innerBrainNode);
+
+/* Simulated telemetry particles: node -> head */
+const streamCount = 90;
+const streamGeo = new THREE.BufferGeometry();
+const streamPositions = new Float32Array(streamCount*3);
+const streamProgress = new Float32Array(streamCount);
+const streamNodeIndex = new Int32Array(streamCount);
+for (let i=0;i<streamCount;i++){ streamProgress[i]=Math.random(); streamNodeIndex[i]=i%dataNodes.length; }
+streamGeo.setAttribute('position', new THREE.BufferAttribute(streamPositions,3));
+const telemetryParticles = new THREE.Points(streamGeo,
+  new THREE.PointsMaterial({color:COLORS.pink,size:0.22,transparent:true,opacity:0.9}));
+scene.add(telemetryParticles);
+
+/* Detached omni-lens orb */
+const orbGroup = new THREE.Group(); orbGroup.position.set(2.5,3.2,2.5); scene.add(orbGroup);
+const orbCoreMat = new THREE.MeshBasicMaterial({color:COLORS.cyan});
+const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.26,20,20), orbCoreMat);
+const orbShell = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42,1),
+  new THREE.MeshBasicMaterial({color:COLORS.purple,wireframe:true}));
+const orbLight = new THREE.PointLight(COLORS.cyan,1.8,18);
+orbGroup.add(orbCore, orbShell, orbLight);
+let orbTargetPos = null, activeSpectrumLabel = 'CYAN // IDLE';
+
+const raycaster = new THREE.Raycaster(), mouseVec = new THREE.Vector2();
+const floorPlane = new THREE.Plane(new THREE.Vector3(0,1,0), -2.5);
+let toastTimer = null;
+function showToast(msg){
+  const t = document.getElementById('toast-box'); if(!t) return;
+  t.textContent = msg; t.classList.remove('opacity-0'); t.classList.add('opacity-100');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ t.classList.remove('opacity-100'); t.classList.add('opacity-0'); }, 2400);
+}
+function setCameraMode(mode){
+  cameraMode = mode;
+  [1,2,3].forEach(m=>{ const b=document.getElementById('btn-mode-'+m);
+    if(b) b.classList.toggle('active', m===mode); });
+  const visor = document.getElementById('visor-hud');
+  const desc = document.getElementById('mode-description');
+  if (mode===1){ visor.classList.remove('opacity-0'); visor.classList.add('opacity-100');
+    headGroup.visible=false;
+    if(desc) desc.innerHTML='<strong class="text-cyan-300">POV Visor Mode:</strong> First-person perspective locked to Avatar optic sensors (SIMULATED). Drag to scan.';
+    showToast('VIEW MODE 1: FIRST-PERSON POV VISOR (SIMULATED)');
+  } else if (mode===2){ visor.classList.remove('opacity-100'); visor.classList.add('opacity-0');
+    headGroup.visible=true;
+    if(desc) desc.innerHTML='<strong class="text-purple-300">Follow View:</strong> Trailing behind Avatar patrol (SIMULATED). Drag to orbit.';
+    showToast('VIEW MODE 2: THIRD-PERSON FOLLOW CAM (SIMULATED)');
+  } else { visor.classList.remove('opacity-100'); visor.classList.add('opacity-0');
+    headGroup.visible=true;
+    if(desc) desc.innerHTML='<strong class="text-pink-400">Omni-Lens Orb:</strong> Detached free-roam lens (SIMULATED). WASD/Arrows or click the map to travel.';
+    showToast('VIEW MODE 3: DETACHED OMNI-LENS ORB (SIMULATED)');
+  }
+}
+function updateSync(){
+  const p=document.getElementById('sync-pct'), b=document.getElementById('sync-bar');
+  if(p) p.textContent = syncPercentage.toFixed(1)+'%';
+  if(b) b.style.width = syncPercentage+'%';
+}
+function triggerTelemetryPulse(){
+  pulseIntensity = 1.0;
+  syncPercentage = Math.min(100, +(syncPercentage+2.4).toFixed(1)); updateSync();
+  showToast('SENSORY STEM TELEMETRY PULSE REGISTERED (SIMULATED)');
+}
+function harvestNearestNode(){
+  let nearest=dataNodes[0], minDist=Infinity;
+  dataNodes.forEach(n=>{ const d=orbGroup.position.distanceTo(n.position);
+    if(d<minDist){minDist=d;nearest=n;} });
+  if (minDist<9.5){
+    harvestedPackets+=3;
+    syncPercentage=Math.min(100,+(syncPercentage+1.8).toFixed(1)); updateSync();
+    const pc=document.getElementById('packet-count'); if(pc) pc.textContent=harvestedPackets+' PKTS';
+    pulseIntensity=0.85;
+    showToast('HARVESTED KNOWLEDGE PACKETS FROM '+nearest.label+' (SIMULATED)');
+  } else {
+    orbTargetPos = nearest.position.clone().add(new THREE.Vector3(0,1.2,2.2));
+    if(cameraMode!==3) setCameraMode(3);
+    showToast('DISPATCHING OMNI-LENS ORB TO '+nearest.label+'... (SIMULATED)');
+  }
+}
+function recallOrbToAvatar(){
+  orbTargetPos=null;
+  const hw=new THREE.Vector3(); headGroup.getWorldPosition(hw);
+  orbGroup.position.copy(hw).add(new THREE.Vector3(1.4,0.8,1.4));
+  showToast('OMNI-LENS ORB RECALLED TO AVATAR HEAD COMPARTMENT (SIMULATED)');
+}
+window.setCameraMode=setCameraMode; window.triggerTelemetryPulse=triggerTelemetryPulse;
+window.harvestNearestNode=harvestNearestNode; window.recallOrbToAvatar=recallOrbToAvatar;
+
+addEventListener('keydown', e=>{
+  const tag=(e.target&&e.target.tagName)||'';
+  if(tag==='INPUT'||tag==='TEXTAREA') return; /* don't hijack typing in manual fields */
+  keys[e.key.toLowerCase()]=true;
+  if(e.key.startsWith('Arrow')) e.preventDefault();
+  if(e.key==='1') setCameraMode(1);
+  if(e.key==='2') setCameraMode(2);
+  if(e.key==='3') setCameraMode(3);
+});
+addEventListener('keyup', e=>{ keys[e.key.toLowerCase()]=false; });
+let pointerDownPos={x:0,y:0};
+renderer.domElement.addEventListener('pointerdown', e=>{
+  isDragging=true; prevMouse={x:e.clientX,y:e.clientY}; pointerDownPos={x:e.clientX,y:e.clientY};
+});
+addEventListener('pointermove', e=>{
+  if(!isDragging) return;
+  orbitYaw -= (e.clientX-prevMouse.x)*0.006;
+  orbitPitch = Math.max(-0.4, Math.min(1.2, orbitPitch+(e.clientY-prevMouse.y)*0.006));
+  prevMouse={x:e.clientX,y:e.clientY};
+});
+addEventListener('pointerup', e=>{
+  const wasDragging=isDragging; isDragging=false;
+  if(!wasDragging || e.target!==renderer.domElement) return; /* clicks on HUD panels never route the orb */
+  if(Math.hypot(e.clientX-pointerDownPos.x,e.clientY-pointerDownPos.y)<6 && cameraMode===3){
+    mouseVec.x=(e.clientX/innerWidth)*2-1; mouseVec.y=-(e.clientY/innerHeight)*2+1;
+    raycaster.setFromCamera(mouseVec,camera);
+    const tp=new THREE.Vector3();
+    if(raycaster.ray.intersectPlane(floorPlane,tp)){
+      tp.x=Math.max(-34,Math.min(34,tp.x)); tp.z=Math.max(-34,Math.min(34,tp.z));
+      orbTargetPos=tp;
+      showToast('ORB ROUTE LOCKED (SIMULATED): ('+tp.x.toFixed(1)+', '+tp.z.toFixed(1)+')');
+    }
+  }
+});
+
+/* Oscilloscope (SIMULATED waveform). Fix: never resize to 0 when the panel is
+   hidden (mobile), and only reset canvas size when it actually changed —
+   resetting width every frame clears and reallocates the canvas. */
+const oscCanvas=document.getElementById('oscilloscope');
+const oscCtx=oscCanvas?oscCanvas.getContext('2d'):null;
+function drawOscilloscope(time){
+  if(!oscCanvas||!oscCtx) return;
+  const w=oscCanvas.clientWidth, h=oscCanvas.clientHeight;
+  if(w<2||h<2) return;
+  if(oscCanvas.width!==w) oscCanvas.width=w;
+  if(oscCanvas.height!==h) oscCanvas.height=h;
+  oscCtx.clearRect(0,0,w,h);
+  oscCtx.strokeStyle='rgba(0,243,255,0.12)'; oscCtx.lineWidth=1;
+  oscCtx.beginPath(); oscCtx.moveTo(0,h/2); oscCtx.lineTo(w,h/2); oscCtx.stroke();
+  oscCtx.strokeStyle='#00f3ff'; oscCtx.lineWidth=2; oscCtx.beginPath();
+  for(let x=0;x<w;x++){
+    const amp=(h*0.28)*(1+pulseIntensity*0.6);
+    const y=h/2+Math.sin(x*0.06+time*6)*amp*Math.cos(x*0.02-time*2);
+    x===0?oscCtx.moveTo(x,y):oscCtx.lineTo(x,y);
+  }
+  oscCtx.stroke();
+  oscCtx.strokeStyle='#ff007f'; oscCtx.lineWidth=1.5; oscCtx.beginPath();
+  for(let x=0;x<w;x++){
+    const amp=(h*0.22)*(1+pulseIntensity*0.8);
+    const y=h/2+Math.cos(x*0.09-time*8)*amp;
+    x===0?oscCtx.moveTo(x,y):oscCtx.lineTo(x,y);
+  }
+  oscCtx.stroke();
+}
+
+const clock=new THREE.Clock(); let patrolAngle=0;
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05), elapsed=clock.getElapsedTime();
+  pulseIntensity=Math.max(0,pulseIntensity-dt*1.4);
+  patrolAngle+=dt*0.35;
+  const nextPos=new THREE.Vector3(Math.sin(patrolAngle)*9.5,0,Math.sin(patrolAngle*2)*5.5);
+  const moveDir=nextPos.clone().sub(avatarGroup.position);
+  if(moveDir.lengthSq()>0.0001) avatarGroup.rotation.y=Math.atan2(moveDir.x,moveDir.z);
+  avatarGroup.position.copy(nextPos);
+  const walk=elapsed*5.5;
+  leftLeg.rotation.x=Math.sin(walk)*0.55; rightLeg.rotation.x=-Math.sin(walk)*0.55;
+  leftArm.rotation.x=-Math.sin(walk)*0.4; rightArm.rotation.x=Math.sin(walk)*0.4;
+  torso.position.y=1.65+Math.abs(Math.cos(walk))*0.04;
+  cwRing.rotation.z+=dt*(2.6+pulseIntensity*4); cwRing.rotation.y+=dt*1.2;
+  ccwRing.rotation.z-=dt*(2.6+pulseIntensity*4); ccwRing.rotation.x+=dt*1.5;
+  innerBrainNode.rotation.y-=dt*3.0; chestCore.rotation.y+=dt*2.5;
+  dataNodes.forEach((n,i)=>{ n.coreMesh.rotation.y+=dt*1.4;
+    n.coreMesh.position.y=3.6+Math.sin(elapsed*2+i)*0.18; });
+  const headWorld=new THREE.Vector3(); headGroup.getWorldPosition(headWorld);
+  const posAttr=telemetryParticles.geometry.attributes.position;
+  for(let i=0;i<streamCount;i++){
+    streamProgress[i]+=dt*(0.45+pulseIntensity*0.6);
+    if(streamProgress[i]>=1){ streamProgress[i]=0; streamNodeIndex[i]=(streamNodeIndex[i]+1)%dataNodes.length; }
+    const t=streamProgress[i], src=dataNodes[streamNodeIndex[i]].position;
+    posAttr.setXYZ(i,
+      THREE.MathUtils.lerp(src.x,headWorld.x,t)+Math.sin(t*Math.PI*3+i)*0.45*(1-t),
+      THREE.MathUtils.lerp(src.y,headWorld.y,t)+Math.sin(t*Math.PI)*1.1,
+      THREE.MathUtils.lerp(src.z,headWorld.z,t)+Math.cos(t*Math.PI*3+i)*0.45*(1-t));
+  }
+  posAttr.needsUpdate=true;
+  orbShell.rotation.y+=dt*1.8; orbShell.rotation.x-=dt*1.1;
+  if(cameraMode===3){
+    const speed=12*dt;
+    const fwd=new THREE.Vector3(-Math.sin(orbitYaw),0,-Math.cos(orbitYaw));
+    const right=new THREE.Vector3(Math.cos(orbitYaw),0,-Math.sin(orbitYaw));
+    if(keys['w']||keys['arrowup']){orbGroup.position.addScaledVector(fwd,speed);orbTargetPos=null;}
+    if(keys['s']||keys['arrowdown']){orbGroup.position.addScaledVector(fwd,-speed);orbTargetPos=null;}
+    if(keys['a']||keys['arrowleft']){orbGroup.position.addScaledVector(right,-speed);orbTargetPos=null;}
+    if(keys['d']||keys['arrowright']){orbGroup.position.addScaledVector(right,speed);orbTargetPos=null;}
+    if(keys['q']) orbGroup.position.y=Math.max(1.2,orbGroup.position.y-speed);
+    if(keys['e']) orbGroup.position.y=Math.min(16,orbGroup.position.y+speed);
+    if(orbTargetPos){
+      if(orbGroup.position.distanceTo(orbTargetPos)>0.25) orbGroup.position.lerp(orbTargetPos,dt*2.8);
+      else orbTargetPos=null;
+    }
+  } else {
+    const hover=headWorld.clone().add(new THREE.Vector3(
+      Math.cos(elapsed*1.3)*1.6, 0.7+Math.sin(elapsed*2)*0.2, Math.sin(elapsed*1.3)*1.6));
+    orbGroup.position.lerp(hover,dt*2.5);
+  }
+  let minNodeDist=Infinity;
+  dataNodes.forEach(n=>{ minNodeDist=Math.min(minNodeDist,orbGroup.position.distanceTo(n.position)); });
+  if(minNodeDist<6.5){ orbCoreMat.color.setHex(COLORS.pink); orbLight.color.setHex(COLORS.pink); activeSpectrumLabel='PINK // EAVESDROP ACTIVE'; }
+  else if(minNodeDist<12.5){ orbCoreMat.color.setHex(COLORS.purple); orbLight.color.setHex(COLORS.purple); activeSpectrumLabel='PURPLE // SIGNAL SCAN'; }
+  else { orbCoreMat.color.setHex(COLORS.cyan); orbLight.color.setHex(COLORS.cyan); activeSpectrumLabel='CYAN // ROAMING'; }
+  if(cameraMode===1){
+    const visor=headWorld.clone().add(new THREE.Vector3(0,0.04,0));
+    camera.position.copy(visor);
+    const lookYaw=avatarGroup.rotation.y+orbitYaw;
+    camera.lookAt(visor.clone().add(new THREE.Vector3(
+      Math.sin(lookYaw)*10,-Math.sin(orbitPitch)*6,Math.cos(lookYaw)*10)));
+  } else if(cameraMode===2){
+    const dist=6.8, totalYaw=avatarGroup.rotation.y+Math.PI+orbitYaw;
+    camera.position.lerp(new THREE.Vector3(
+      avatarGroup.position.x+Math.sin(totalYaw)*dist*Math.cos(orbitPitch),
+      avatarGroup.position.y+2.2+Math.sin(orbitPitch)*dist,
+      avatarGroup.position.z+Math.cos(totalYaw)*dist*Math.cos(orbitPitch)), dt*6);
+    camera.lookAt(headWorld);
+  } else {
+    const dist=3.2;
+    camera.position.lerp(new THREE.Vector3(
+      orbGroup.position.x+Math.sin(orbitYaw)*dist*Math.cos(orbitPitch),
+      orbGroup.position.y+0.8+Math.sin(orbitPitch)*dist,
+      orbGroup.position.z+Math.cos(orbitYaw)*dist*Math.cos(orbitPitch)), dt*8);
+    camera.lookAt(orbGroup.position);
+  }
+  const cr=document.getElementById('coord-readout');
+  if(cr) cr.textContent='AVATAR POS (SIMULATED): ('+avatarGroup.position.x.toFixed(1)+', 2.58, '+avatarGroup.position.z.toFixed(1)+') | HEAD_CORE: ACTIVE';
+  const os=document.getElementById('orb-spectrum'); if(os) os.textContent=activeSpectrumLabel;
+  const hz=document.getElementById('signal-hz'); if(hz) hz.textContent=(64.2+pulseIntensity*28.5).toFixed(1)+' Hz';
+  drawOscilloscope(elapsed);
+  renderer.render(scene,camera);
+}
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+/* Fix: start immediately — this script sits at end of body, so waiting for
+   window.onload only delayed first frame behind CDN/font loads. */
+setCameraMode(2); animate();
+</script>
+<script>
+'use strict';
+/* Live-on-Air Alignment — browser-reported values only, in-tab only.
+   Nothing here is transmitted, stored, or cached. */
+(function(){
+  const $=id=>document.getElementById(id);
+  /* Live UTC clock (browser clock) */
+  function tickClock(){ const el=$('utc-clock'); if(el) el.textContent=new Date().toISOString().replace('T',' ').slice(0,19)+' UTC'; }
+  tickClock(); setInterval(tickClock,1000);
+
+  /* Panel toggle (mobile) */
+  const panel=$('align-panel'), toggle=$('btn-align-toggle');
+  if(toggle&&panel) toggle.addEventListener('click',()=>{
+    const hidden=panel.classList.toggle('hidden');
+    toggle.setAttribute('aria-expanded',String(!hidden));
+  });
+
+  /* Network Information API — LIVE (browser-reported) when present */
+  function renderNetwork(){
+    const el=$('network-readout'); if(!el) return;
+    const c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+    if(!c){ el.innerHTML='<span class="state-unavail font-bold">UNAVAILABLE</span> in this browser'; return; }
+    const parts=[];
+    if(c.effectiveType) parts.push('effectiveType '+c.effectiveType);
+    if(typeof c.downlink==='number') parts.push('downlink ~'+c.downlink+' Mbps');
+    if(typeof c.rtt==='number') parts.push('rtt ~'+c.rtt+' ms');
+    if(typeof c.saveData==='boolean') parts.push('saveData '+(c.saveData?'on':'off'));
+    el.innerHTML='<span class="state-live font-bold">LIVE (browser-reported)</span> '+(parts.join(' · ')||'no fields reported');
+  }
+  renderNetwork();
+  const conn=navigator.connection;
+  if(conn&&conn.addEventListener) conn.addEventListener('change',renderNetwork);
+
+  /* Compass via DeviceOrientation — permission flow where required */
+  let compassOn=false;
+  function onOrientation(e){
+    const el=$('compass-readout'); if(!el) return;
+    let heading=null;
+    if(typeof e.webkitCompassHeading==='number') heading=e.webkitCompassHeading;
+    else if(e.absolute&&typeof e.alpha==='number') heading=(360-e.alpha)%360;
+    if(heading===null){ el.innerHTML='<span class="state-unavail font-bold">UNAVAILABLE</span> (no absolute heading reported)'; return; }
+    el.innerHTML='<span class="state-live font-bold">LIVE (browser-reported)</span> '+heading.toFixed(1)+'°';
+  }
+  const btnCompass=$('btn-compass');
+  if(btnCompass) btnCompass.addEventListener('click',async()=>{
+    const el=$('compass-readout');
+    try{
+      if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+        const res=await DeviceOrientationEvent.requestPermission();
+        if(res!=='granted'){ if(el) el.innerHTML='<span class="state-unavail font-bold">UNAVAILABLE</span> (permission not granted)'; return; }
+      }
+      if(!compassOn){ addEventListener('deviceorientationabsolute',onOrientation); addEventListener('deviceorientation',onOrientation); compassOn=true; }
+      if(el) el.innerHTML='Listening… move the device; heading appears here if the browser reports one.';
+    }catch(err){ if(el) el.innerHTML='<span class="state-unavail font-bold">UNAVAILABLE</span> ('+err.message+')'; }
+  });
+
+  /* Geolocation — only after explicit grant; held in memory only */
+  let lastFix=null, watchId=null;
+  function fmt(v,digits){ return (v===null||v===undefined||Number.isNaN(v))?'UNAVAILABLE':Number(v).toFixed(digits); }
+  function renderGeo(){
+    const el=$('geo-readout'); if(!el) return;
+    if(!lastFix){ el.innerHTML='Position: <span class="state-unavail font-bold">UNAVAILABLE</span> — not granted yet.'; renderTarget(); return; }
+    const coarse=$('coarse-toggle')&&$('coarse-toggle').checked;
+    const d=coarse?2:6, c=lastFix.coords;
+    el.innerHTML='<span class="state-live font-bold">LIVE (browser-reported, in-tab only'+(coarse?', coarse display':'')+')</span><br>'
+      +'Lat '+fmt(c.latitude,d)+' · Lon '+fmt(c.longitude,d)+'<br>'
+      +'Accuracy ±'+fmt(c.accuracy,0)+' m · Altitude '+(c.altitude==null?'UNAVAILABLE':fmt(c.altitude,1)+' m')
+      +(c.altitudeAccuracy==null?'':' (±'+fmt(c.altitudeAccuracy,0)+' m)')+'<br>'
+      +'Speed '+(c.speed==null?'UNAVAILABLE':fmt(c.speed,2)+' m/s')
+      +' · Heading '+(c.heading==null?'UNAVAILABLE':fmt(c.heading,1)+'°')+'<br>'
+      +'<span class="text-gray-500">Fix time '+new Date(lastFix.timestamp).toISOString()+' — never transmitted or stored.</span>';
+    renderTarget();
+  }
+  const btnGeo=$('btn-geo');
+  if(btnGeo) btnGeo.addEventListener('click',()=>{
+    const el=$('geo-readout');
+    if(!('geolocation' in navigator)){ if(el) el.innerHTML='Position: <span class="state-unavail font-bold">UNAVAILABLE</span> in this browser.'; return; }
+    if(watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null; lastFix=null;
+      btnGeo.textContent='GRANT GEOLOCATION'; renderGeo(); return; }
+    btnGeo.textContent='STOP / CLEAR POSITION';
+    watchId=navigator.geolocation.watchPosition(
+      pos=>{ lastFix=pos; renderGeo(); },
+      err=>{ lastFix=null; if(el) el.innerHTML='Position: <span class="state-unavail font-bold">UNAVAILABLE</span> ('+err.message+'). Nothing was stored.'; renderTarget(); },
+      {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
+  });
+  const coarseToggle=$('coarse-toggle');
+  if(coarseToggle) coarseToggle.addEventListener('change',renderGeo);
+
+  /* Manual target: haversine distance + initial bearing (computed in-tab) */
+  function toRad(x){ return x*Math.PI/180; }
+  function renderTarget(){
+    const el=$('target-readout'); if(!el) return;
+    const tLat=parseFloat(($('target-lat')||{}).value), tLon=parseFloat(($('target-lon')||{}).value);
+    if(!lastFix||Number.isNaN(tLat)||Number.isNaN(tLon)){
+      el.innerHTML='Distance / initial bearing: <span class="state-unavail font-bold">UNAVAILABLE</span> until position is granted and a target is entered.'; return;
+    }
+    const lat1=toRad(lastFix.coords.latitude), lat2=toRad(tLat);
+    const dLat=toRad(tLat-lastFix.coords.latitude), dLon=toRad(tLon-lastFix.coords.longitude);
+    const a=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
+    const distM=6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    const y=Math.sin(dLon)*Math.cos(lat2);
+    const x=Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLon);
+    const bearing=(Math.atan2(y,x)*180/Math.PI+360)%360;
+    const distTxt=distM>=1000?(distM/1000).toFixed(2)+' km':distM.toFixed(0)+' m';
+    el.innerHTML='<span class="state-live font-bold">LIVE-derived (in-tab)</span> distance '+distTxt+' · initial bearing '+bearing.toFixed(1)+'° to manual target.';
+  }
+  ['target-lat','target-lon'].forEach(id=>{ const i=$(id); if(i) i.addEventListener('input',renderTarget); });
+
+  /* Service worker: same-origin shell only; never caches location (none is fetched) */
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+})();
+</script>
+</body>
+</html>
